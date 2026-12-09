@@ -62,6 +62,40 @@ Importmessungen enthalten Dateiverarbeitung, Statusabfrage und erste
 Darstellung. Der erste Import umfasst zusätzlich die erstmalige
 Initialisierung der CAD-Bibliothek.
 
+## STEP-Stresstest mit Sammelbericht
+
+Der Lauf erzeugt 100 STEP-Modelle und zehn absichtlich beschädigte Dateien.
+Er schreibt pro Datei Sollverhalten, bestandene Prüfungen, Fehlermeldungen
+und offene Prüfungen in einen gemeinsamen
+`Stresstestbericht.md`. Nur der Bericht und die STEP-Dateien bleiben im
+Ausgabeordner. Die ROS-Prüfung übernimmt relevante Fehlerausgaben in den Bericht.
+
+Mit aktivem Desktop und gebautem ROS-Workspace lassen sich vier repräsentative
+Modelle bis zu RViz und einer ausgeführten MoveIt-Bewegung prüfen. Die ROS-Domain
+für den Lauf muss frei sein.
+
+```bash
+source /opt/ros/lyrical/setup.bash
+source ros2_ws/install/setup.bash
+mkdir -p local/variant-b
+run_dir=$(mktemp -d local/variant-b/stresstest.XXXXXX)
+local/robot-import-env/bin/python tools/variant_b/stress_steps.py "$run_dir" --ros-domain 183
+```
+
+Ohne `--ros-domain` bleiben die vier Simulationsprüfungen im Bericht offen.
+Ein erwarteter Importfehler bei einer absichtlich abgeschnittenen Datei zählt
+als bestandener Negativtest.
+
+Für die Grafikprüfung des Importers denselben Bestand in einer grafischen
+Linux-Sitzung öffnen. Das Prüfskript erfasst die Startansicht in OpenGL und
+Canvas, Auswahl, Drehung, Bewegungsvorschau und sichtbare Fehlerdialoge.
+Es legt die vorläufigen Bildnachweise in einem separaten Prüfverzeichnis ab.
+
+```bash
+local/robot-import-env/bin/python tools/variant_b/check_stress_graphics.py \
+  "$run_dir/modelle" "$(mktemp -d)"
+```
+
 ## Windows-Abnahme der verteilten EXE
 
 | ID | Durchführung und erwartetes Ergebnis |

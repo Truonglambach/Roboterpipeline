@@ -183,9 +183,11 @@ steht aus.
 ## Export vom Kursmodell nach ROS 2
 
 1. STEP-Datei öffnen und die Körper, Gelenke und Grenzen übernehmen.
-2. **Modell nach ROS 2 exportieren** wählen und den vorgeschlagenen Namen
-   übernehmen oder anpassen. Aus `scara` wird `ros2 scara.step`. Die App bietet
-   bei Namenskonflikten einen freien Modellnamen an.
+2. **Modell nach ROS 2 exportieren** wählen und im Dialog den gewünschten
+   Startnamen eingeben. Die Vorschau zeigt den Terminalbefehl, zum Beispiel
+   `ros2 scara.step`. Beim erfolgreichen Export registriert die App den
+   Befehl automatisch und kopiert den endgültigen Befehl in die Zwischenablage.
+   Bei einem Namenskonflikt vergibt sie einen freien Namen.
 3. Im Dialog **Lagerkontakte in MoveIt** gezielt Paare auswählen, die sich
    konstruktiv berühren. Für gewählte Paare prüft MoveIt die gegenseitige
    Kollision während des gesamten Hubs oder Drehwinkels nicht. Alle anderen

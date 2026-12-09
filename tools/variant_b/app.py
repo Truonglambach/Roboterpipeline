@@ -13,7 +13,7 @@ from guide import (axis_options, axis_values, check_study_axis, clear_chain, loa
                    project_directory, save_chain, same_axis, suggest_axis, validate_chain)
 from kinematics import KinematicsWindow
 from model import Joint, export_bundle, leaves, normalize, validate
-from ros_export import start as start_ros_export, stop as stop_ros_export, suggested_name
+from ros_export import command_stem, start as start_ros_export, stop as stop_ros_export, suggested_name
 from view import Viewer, prepare_view
 
 
@@ -23,6 +23,56 @@ DIRECTIONS = {
     "Waagerecht +X": (1, 0, 0), "Waagerecht −X": (-1, 0, 0),
     "Waagerecht +Y": (0, 1, 0), "Waagerecht −Y": (0, -1, 0),
 }
+
+
+class RosStartDialog(simpledialog.Dialog):
+    def __init__(self, parent, summary, initial_name):
+        self.summary = summary
+        self.name = tk.StringVar(master=parent, value=initial_name)
+        self.command = tk.StringVar(master=parent)
+        super().__init__(parent, "Modell nach ROS 2 exportieren")
+
+    def body(self, frame):
+        ttk.Label(frame, text=self.summary, wraplength=480).pack(anchor="w", pady=(0, 12))
+        ttk.Label(frame, text="Wie soll dieses Modell später mit ROS 2 gestartet werden?").pack(anchor="w")
+        ttk.Label(frame, text="Startname (z. B. kr16)").pack(anchor="w", pady=(6, 0))
+        name = ttk.Entry(frame, textvariable=self.name, width=58)
+        name.pack(fill="x", pady=(4, 8))
+        name.selection_range(0, "end")
+        ttk.Label(frame, text="Startbefehl im ROS-Terminal").pack(anchor="w")
+        ttk.Entry(frame, textvariable=self.command, state="readonly").pack(fill="x", pady=(4, 8))
+        ttk.Label(frame, wraplength=480, text=(
+            "Die App registriert den Befehl beim erfolgreichen Export und kopiert ihn in die "
+            "Zwischenablage. Verwende ihn in einem Terminal mit geladenem ROS-Workspace. "
+            "Bei einem Namenskonflikt erhält das Modell einen freien Namen."
+        )).pack(anchor="w")
+        return name
+
+    def buttonbox(self):
+        buttons = ttk.Frame(self, padding=(5, 0, 5, 8))
+        self.continue_button = ttk.Button(buttons, text="Weiter", command=self.ok)
+        self.continue_button.pack(side="right")
+        ttk.Button(buttons, text="Abbrechen", command=self.cancel).pack(side="right", padx=(0, 8))
+        buttons.pack(fill="x")
+        self.bind("<Return>", self.ok)
+        self.bind("<Escape>", self.cancel)
+        self.name_trace = self.name.trace_add("write", self.update_command)
+        self.update_command()
+
+    def update_command(self, *_):
+        label = self.name.get().strip()
+        self.command.set(f"ros2 {command_stem(label)}.step" if label else "")
+        self.continue_button.state(["!disabled" if label else "disabled"])
+
+    def validate(self):
+        return bool(self.name.get().strip())
+
+    def apply(self):
+        self.result = command_stem(self.name.get())
+
+    def destroy(self):
+        self.name.trace_remove("write", self.name_trace)
+        super().destroy()
 
 
 class Assistant:
@@ -1121,13 +1171,10 @@ class Assistant:
                    f"{len(self.joints)-moving} feste Gelenke. "
                    f"{sum(owner == 'base' and part not in self.base_parts for part, owner in self.owners.items())} "
                    "Umgebungsteile bleiben an der Basis sichtbar.")
-        label = simpledialog.askstring("Modell nach ROS 2 exportieren", summary + "\n\nStartname:",
-                                       initialvalue=previous or suggested_name(self.step_filename),
-                                       parent=self.root)
-        if not label or not label.strip():
+        label = RosStartDialog(self.root, summary, previous or suggested_name(self.step_filename)).result
+        if label is None:
             return
-        exceptions = self.select_collision_exceptions(
-            self.ros_collision_exceptions.get((cad.sha256, label.strip()), ()))
+        exceptions = self.select_collision_exceptions(self.ros_collision_exceptions.get((cad.sha256, label), ()))
         if exceptions is None:
             return
         # The ZIP also serves as a transferable fallback when ROS is unavailable.
@@ -1141,14 +1188,14 @@ class Assistant:
 
         def export_and_start():
             export_bundle(filename, cad, bodies, owners, joints, exceptions)
-            return start_ros_export(Path(filename).resolve(), label.strip(), previous == label.strip())
+            return start_ros_export(Path(filename).resolve(), label, previous == label)
 
         def ready(result):
             self.ros_session, info = result
             command = info["command"]
             self.ros_session_id = info["session_id"]
             self.ros_export_names[cad.sha256] = command.removeprefix("ros2 ").removesuffix(".step")
-            self.ros_collision_exceptions[cad.sha256, label.strip()] = exceptions
+            self.ros_collision_exceptions[cad.sha256, label] = exceptions
             contacts = info.get("collisions_at_zero") or []
             note = " · CAD-Nullstellung kollidiert: " + ", ".join(
                 " ↔ ".join(pair) for pair in contacts) if contacts else ""

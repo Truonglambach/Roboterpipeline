@@ -254,7 +254,8 @@ def rviz_configuration(configuration):
                 upper = [max(a, b) for a, b in zip(upper, point)]
     if math.isfinite(lower[0]):
         center = [(a+b)/2 for a, b in zip(lower, upper)]
-        distance = max(0.1, math.dist(lower, upper)*1.8)
+        # Allow for the narrow horizontal field of view beside the RViz docks.
+        distance = max(0.1, math.dist(lower, upper)*2.5)
     else:
         center, distance = [0., 0., 0.], 2.
     displays = [

@@ -9,6 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 from threading import Lock, Thread
+import unicodedata
 
 
 def backend():
@@ -42,6 +43,16 @@ def backend():
 
 def suggested_name(filename):
     return Path(filename).stem
+
+
+def command_stem(label):
+    """Prepare a CLI name using the portable model registry's naming rules."""
+    ascii_label = unicodedata.normalize("NFKD", label.strip().lower()).encode("ascii", "ignore").decode()
+    ascii_label = re.sub(r"\.(step|stp)$", "", ascii_label)
+    stem = re.sub(r"[^a-z0-9]+", "_", ascii_label).strip("_")
+    if not stem or not stem[0].isalpha():
+        stem = "modell_" + stem
+    return stem[:63].rstrip("_")
 
 
 class WineSession:

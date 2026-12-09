@@ -247,6 +247,20 @@ class Viewer(tk.Canvas):
             self.focused_dimension = self.measure_view = None
             self.request_interactive()
 
+    def base_scale(self, width, height):
+        scale = min(width, height) * .77 / self.span
+        if self.size_mm is None:
+            return scale
+        # Bound the model's projected box in the reset view. Keep this scale
+        # while orbiting so that turning the camera does not also zoom it.
+        x, y, z = self.size_mm
+        yaw, pitch = DEFAULT_ANGLE
+        projected_width = x * abs(math.cos(yaw)) + y * abs(math.sin(yaw))
+        projected_height = ((x * abs(math.sin(yaw)) + y * abs(math.cos(yaw)))
+                            * abs(math.sin(pitch)) + z * abs(math.cos(pitch)))
+        return min(scale, width * .88 / max(1, projected_width),
+                   height * .88 / max(1, projected_height))
+
     def focus_dimension(self, dimension):
         if dimension == self.focused_dimension:
             self.leave_dimension()
@@ -264,8 +278,10 @@ class Viewer(tk.Canvas):
             yaw, pitch = math.atan2(-dy, dx), -.35
             self.angle = yaw, pitch
             projected = span
-        self.zoom = min(6, max(1, self.span*.30/(.77*max(1, projected))))
-        scale = min(self.winfo_width(), self.winfo_height())*.77*self.zoom/self.span
+        width, height = self.winfo_width(), self.winfo_height()
+        base_scale = self.base_scale(width, height)
+        self.zoom = min(6, max(1, min(width, height)*.30/(base_scale*max(1, projected))))
+        scale = base_scale * self.zoom
         x, y, z = ((a+b)/2-c for a, b, c in zip(dimension.start, dimension.end, self.center))
         u = x*math.cos(yaw)-y*math.sin(yaw)
         v = z*math.cos(pitch)-(x*math.sin(yaw)+y*math.cos(yaw))*math.sin(pitch)
@@ -384,7 +400,7 @@ class Viewer(tk.Canvas):
         yaw, pitch = self.angle
         cy, sy = math.cos(yaw), math.sin(yaw)
         cp, sp = math.cos(pitch), math.sin(pitch)
-        scale = min(width, height) * .77 * self.zoom / self.span
+        scale = self.base_scale(width, height) * self.zoom
         sx, sy_screen = width/2 + self.offset[0], height/2 + self.offset[1]
         cx, cy_world, cz = self.center
 
