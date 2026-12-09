@@ -1,0 +1,4 @@
+#!/usr/bin/env python3
+from robot_import_bringup.model_command import main
+
+raise SystemExit(main())

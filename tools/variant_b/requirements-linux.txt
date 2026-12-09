@@ -1,0 +1,16 @@
+# Verified on Ubuntu 26.04.1 LTS x86_64, CPython 3.14.4, 2026-12-01.
+# Runtime and transitive dependencies; Tk comes from Ubuntu's python3-tk.
+# OCP/Matplotlib match requirements-windows.txt; no packaging tools needed.
+cadquery-ocp-novtk==8.0.1.1.0
+cadquery-ocp-proxy==8.0.1.1.0
+contourpy==1.4.0
+cycler==0.12.1
+fonttools==4.69.1
+kiwisolver==1.5.1
+matplotlib==3.10.7
+numpy==2.5.5
+packaging==26.4
+pillow==13.0.0
+pyparsing==3.3.3
+python-dateutil==4.0.0
+tzdata==2026.6
