@@ -32,9 +32,11 @@ def normalize(vector):
     return tuple(x / length for x in vector)
 
 
-def validate(bodies, owners, leaves, joints):
-    if set(owners) != set(leaves) or set(owners.values()) != set(bodies):
-        raise ValueError("Jedes Bauteil muss genau einem nichtleeren Körper zugeordnet sein.")
+def validate(bodies, owners, leaves, joints, virtual_bodies=()):
+    virtual_bodies = set(virtual_bodies)
+    if (set(owners) != set(leaves) or set(owners.values()) != set(bodies) - virtual_bodies
+            or not virtual_bodies <= set(joints) & {joint.parent for joint in joints.values()}):
+        raise ValueError("Die CAD-Zuordnung oder die virtuellen Zwischenglieder sind ungültig.")
     if set(joints) != set(bodies) - {"base"}:
         raise ValueError("Jeder Körper außer der Basis braucht genau eine Verbindung.")
     for child, joint in joints.items():
@@ -90,13 +92,15 @@ def vector(values):
     return " ".join(f"{value:.12g}" for value in values)
 
 
-def descriptions(bodies, joints):
+def descriptions(bodies, joints, virtual_bodies=()):
     robot = ET.Element("robot", name="importierter_roboter")
     semantic = ET.Element("robot", name=robot.get("name"))
     group = ET.SubElement(semantic, "group", name="robot")
     pivot = {"base": (0, 0, 0), **{key: j.pivot_mm for key, j in joints.items()}}
     for body in bodies:
         link = ET.SubElement(robot, "link", name=body)
+        if body in virtual_bodies:
+            continue
         for kind in ("visual", "collision"):
             geom = ET.SubElement(ET.SubElement(link, kind), "geometry")
             ET.SubElement(geom, "mesh", filename=f"meshes/{body}.stl")
@@ -138,11 +142,12 @@ def stl(cad, occurrences, pivot):
     return output.getvalue()
 
 
-def export_bundle(path, cad, bodies, owners, joints, collision_exceptions=()):
+def export_bundle(path, cad, bodies, owners, joints, collision_exceptions=(), *, virtual_bodies=()):
     from OCP.BRepTools import BRepTools
     from OCP.TopTools import TopTools_FormatVersion
 
-    validate(bodies, owners, leaves(cad), joints)
+    virtual_bodies = set(virtual_bodies)
+    validate(bodies, owners, leaves(cad), joints, virtual_bodies)
     incomplete = {key for key, areas in cad.unmeshed.items()
                   if any(not math.isfinite(area) or abs(area) > 1e-6 for area in areas)}
     if incomplete:
@@ -153,9 +158,16 @@ def export_bundle(path, cad, bodies, owners, joints, collision_exceptions=()):
             preview += f" und {len(affected) - 4} weitere"
         raise ValueError(f"CAD-Fläche ohne Netz bei {preview}. Bitte im CAD prüfen "
                          "und STEP erneut exportieren.")
-    robot, semantic, pivot = descriptions(bodies, joints)
+    robot, semantic, pivot = descriptions(bodies, joints, virtual_bodies)
     pairs = sorted(set(tuple(pair) for pair in collision_exceptions))
-    allowed = {(joint.parent, joint.child) for joint in joints.values() if joint.kind != "fixed"}
+    allowed = set()
+    for joint in joints.values():
+        if joint.kind == "fixed" or joint.child in virtual_bodies:
+            continue
+        parent = joint.parent
+        while parent in virtual_bodies:
+            parent = joints[parent].parent
+        allowed.add((parent, joint.child))
     if not set(pairs) <= allowed:
         raise ValueError("Für Kollisionen dürfen nur bestätigte Lagerpaare ausgenommen werden.")
     for parent, child in pairs:
@@ -170,6 +182,8 @@ def export_bundle(path, cad, bodies, owners, joints, collision_exceptions=()):
                                       else "all link pairs remain enabled; no physical validation"))
     if pairs:
         manifest["collision_exceptions"] = pairs
+    if virtual_bodies:
+        manifest["virtual_bodies"] = sorted(virtual_bodies)
     target = Path(path)
     with tempfile.TemporaryDirectory(dir=target.parent) as temporary:
         temp = Path(temporary)
@@ -188,6 +202,8 @@ def export_bundle(path, cad, bodies, owners, joints, collision_exceptions=()):
                 archive.writestr(filename, ET.tostring(document, encoding="utf-8",
                                                      xml_declaration=True))
             for body in bodies:
+                if body in virtual_bodies:
+                    continue
                 parts = [key for key, owner in owners.items() if owner == body]
                 archive.writestr(f"meshes/{body}.stl", stl(cad, parts, pivot[body]))
         archive_path.replace(target)

@@ -90,10 +90,17 @@ def read_xml(archive, name):
 
 def descriptions(archive, manifest, package):
     bodies, owned, joints = (manifest[key] for key in ("bodies", "owners", "joints"))
+    virtual = manifest.get("virtual_bodies", [])
+    if not isinstance(virtual, list) or any(not isinstance(body, str) for body in virtual):
+        raise ValueError("Ungültige Liste virtueller Zwischenglieder.")
+    virtual_bodies = set(virtual)
     occurrences = {name for name, row in manifest["occurrences"].items()
                    if row["definition"] is not None}
-    if ("base" not in bodies or set(owned) != occurrences or set(owned.values()) != set(bodies)
+    if ("base" not in bodies or set(owned) != occurrences
+            or set(owned.values()) != set(bodies) - virtual_bodies
             or set(joints) != set(bodies) - {"base"}
+            or len(virtual_bodies) != len(virtual)
+            or not virtual_bodies <= set(joints) & {joint["parent"] for joint in joints.values()}
             or any(not IDENTIFIER.fullmatch(body) for body in bodies)):
         raise ValueError("Die CAD-Zuordnung oder Körperliste ist ungültig.")
     robot = read_xml(archive, "robot.urdf")
@@ -101,6 +108,9 @@ def descriptions(archive, manifest, package):
     if {link.get("name") for link in robot.findall("link")} != set(bodies):
         raise ValueError("URDF-Körper stimmen nicht mit der CAD-Zuordnung überein.")
     for link in robot.findall("link"):
+        if link.get("name") in virtual_bodies:
+            required(link, "link", ["name"])
+            continue
         required(link, "link", ["name"], ["visual", "collision"])
         mesh_path = f"meshes/{link.get('name')}.stl"
         for kind in ("visual", "collision"):
@@ -161,7 +171,13 @@ def descriptions(archive, manifest, package):
 
     srdf = read_xml(archive, "robot.srdf")
     exceptions = [tuple(pair) for pair in manifest.get("collision_exceptions", [])]
-    allowed_pairs = {(edges[child], child) for child in edges if f"joint_{child}" in movable}
+    allowed_pairs = set()
+    for child, parent in edges.items():
+        if child in virtual_bodies or f"joint_{child}" not in movable:
+            continue
+        while parent in virtual_bodies:
+            parent = edges[parent]
+        allowed_pairs.add((parent, child))
     if set(exceptions) - allowed_pairs or len(set(exceptions)) != len(exceptions):
         raise ValueError("Ungültige Lager-Ausnahme im Modellmanifest.")
     semantic_tags = (["group"] if movable else []) + ["disable_collisions"] * len(exceptions)
@@ -240,8 +256,10 @@ def _unpack(copy, candidate, revision):
         if (manifest["schema_version"] != 1
                 or manifest["units"] != {"cad": "mm", "revolute": "rad", "prismatic": "mm"}):
             raise ValueError("Nicht unterstützte Modellversion oder Einheit.")
+        robot, semantic = descriptions(archive, manifest, package)
+        mesh_bodies = set(manifest["bodies"]) - set(manifest.get("virtual_bodies", []))
         expected = {"model.json", "source.step", "robot.urdf", "robot.srdf"}
-        expected |= {f"meshes/{body}.stl" for body in manifest["bodies"]}
+        expected |= {f"meshes/{body}.stl" for body in mesh_bodies}
         expected |= {f"cad/{row['definition']}.brep" for row in manifest["occurrences"].values()
                      if row["definition"] is not None}
         if names != expected:
@@ -249,8 +267,7 @@ def _unpack(copy, candidate, revision):
         with archive.open("source.step") as source:
             if hashlib.file_digest(source, "sha256").hexdigest() != manifest["source_sha256"]:
                 raise ValueError("STEP-Prüfsumme stimmt nicht mit dem Manifest überein.")
-        robot, semantic = descriptions(archive, manifest, package)
-        for body in manifest["bodies"]:
+        for body in sorted(mesh_bodies):
             name = f"{body}.stl"
             with archive.open(f"meshes/{name}") as source:
                 header = source.read(84)

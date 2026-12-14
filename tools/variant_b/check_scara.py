@@ -14,11 +14,9 @@ from zipfile import ZipFile
 
 from app import Assistant
 from cad import read_step
+from export_scara_solution import SCARA_SHA256
 from geometry import Formula
 from model import export_bundle, leaves, pose_point
-
-
-SCARA_SHA256 = "1335f5f66b5ab18cbb708ec99f55ea98fe52386414f979a4c15ce090e97154c8"
 
 
 def check(source, output):

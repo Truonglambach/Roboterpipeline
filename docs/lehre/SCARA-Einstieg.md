@@ -40,3 +40,35 @@ im Beispiel sind Übungswerte.
 Gelenk 1 und bei Gelenk 2 mitbewegen. Vergleiche dann deine Vorhersage mit der
 Vorschau. Öffne anschließend **Geometrie & Rechnung**, um die Begriffe
 Achspunkt, Achsrichtung und Versatz mit den sichtbaren Maßen zu verbinden.
+
+## Vollständige Lösung mit vier Achsen
+
+Das [Lösungspaket](Staeubli_TS20-Loesung.zip) enthält den STEP-Stand, die
+Bauteilzuordnungen und die vier Gelenke des TS20 für die ROS-2-Simulation.
+Die Einstiegsübung und das Arbeitsblatt enden nach den ersten beiden Gelenken.
+
+| Gelenk | Art | X [mm] | Y [mm] | Z [mm] | Minimum | Maximum | Tempo |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 · Erster Arm | Drehung | 0 | 0 | 325 | −90° | +90° | 5°/s |
+| 2 · Zweiter Arm | Drehung | 110 | 0,012 | 345 | −90° | +90° | 5°/s |
+| 3 · Werkzeughub | Schub | 220 | 0,012 | 275 | −25 mm | +25 mm | 5 mm/s |
+| 4 · Werkzeugflansch | Drehung | 220 | 0,012 | 275 | −90° | +90° | 5°/s |
+
+Alle Achsen zeigen nach +Z. Positive Winkel drehen von oben gesehen gegen den
+Uhrzeigersinn. Der Hub bewegt die gesamte Werkzeugbaugruppe. Die vierte Achse
+dreht diese Baugruppe um dieselbe Linie. Da im STEP ein separater Hubkörper
+fehlt, hat das Hubglied im Export keine eigene Geometrie. Die Grenzen und das
+Tempo in der Tabelle sind Simulationswerte.
+
+Für die MoveIt-Kollisionsprüfung sind die drei direkt benachbarten Lagerpaare
+ausgenommen. Diese Körper berühren oder überlappen sich in der CAD-Nullstellung.
+
+Mit dem aktuellen ROS-2-Workspace lässt sich das Lösungspaket registrieren.
+Nach dem Laden der Workspace-Umgebung aus dem Projektverzeichnis ausführen.
+
+```bash
+ros2 run robot_import_bringup robot-import-model --bundle docs/lehre/Staeubli_TS20-Loesung.zip --name ts20_loesung
+```
+
+Der [Exportgenerator](../../tools/variant_b/export_scara_solution.py) erstellt
+das ZIP aus der mitgelieferten STEP-Datei.
