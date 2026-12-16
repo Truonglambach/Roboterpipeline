@@ -11,7 +11,7 @@ Der schnellere Entwicklungscheck läuft zusätzlich unter Linux und Wine.
 | Fall | Erwartung |
 | --- | --- |
 | Verschachtelte STEP-Baugruppe mit mehrfach verwendeter Geometrie | Beide Zylinder bleiben eigenständige Vorkommen. Ihre Platzierungen und Zuordnungen bleiben unterscheidbar. |
-| Zuordnung im 3D-Bild | Sockel bleibt fest. Strg-Klick ergänzt und entfernt Teile. Nach Übernahme wird der letzte verbundene Körper für das nächste Gelenk angeboten. |
+| Zuordnung im 3D-Bild | Sockel bleibt fest. Ein Klick ergänzt ein Bauteil, ein weiterer Klick entfernt es aus der Auswahl. Nach Übernahme wird der letzte verbundene Körper für das nächste Gelenk angeboten. |
 | Achsvorschlag | Genau ein überlappendes koaxiales Paar ergibt einen Vorschlag. Getrennte und mehrdeutige Paare erfordern eine Auswahl. |
 | Abgestufte Zylinderflächen | Eine gemeinsame Achslinie bei unterschiedlichen Radien kann als Option erscheinen. Sie wird erst durch Auswahl und Bestätigung übernommen. |
 | Bewegung | Drehgelenk, Schubgelenk und starre Anbauten ergeben an bekannten Punkten die erwartete Position. Vorschau und Abbruch ändern die gespeicherte Kette erst nach Übernahme. |

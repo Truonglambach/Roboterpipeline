@@ -10,11 +10,11 @@ Verständnis-Modus Achsdaten aus den CAD-Maßlinien ab.
 1. **STEP öffnen**. Zum Einstieg steht der [Stäubli-SCARA](docs/lehre/Staeubli_Scara.stp)
    bereit. Sechs weitere [Kursmodelle](docs/lehre/modelle) decken Dreh- und
    Schubgelenke, Verzweigungen und mehrdeutige Lagerachsen ab.
-2. **Sockel festlegen**, bewegte Körper zuordnen und Gelenkachsen, Grenzen und
-   Geschwindigkeiten eintragen. Das [Arbeitsblatt](docs/lehre/Arbeitsblatt-SCARA.pdf)
-   führt durch die ersten beiden Gelenke. Für alle vier TS20-Achsen gibt es das
-   [vollständige Lösungspaket](docs/lehre/Staeubli_TS20-Loesung.zip) mit
-   [Achsdaten und Startbefehl](docs/lehre/SCARA-Einstieg.md#vollständige-lösung-mit-vier-achsen).
+2. **Sockel festlegen** und **Gelenk hinzufügen** führen durch die Bauteilauswahl.
+   Bestätige mit **Fertig**. Beim Gelenk öffnet sich ein eigenes Fenster für
+   Achsdaten, Grenzen und Geschwindigkeit. Das [Arbeitsblatt](docs/lehre/Arbeitsblatt-SCARA.pdf)
+   führt durch die ersten beiden Gelenke. Das [TS20-Lehrmodell mit vier Achsen](docs/lehre/SCARA-Einstieg.md#lehrmodell-mit-vier-achsen)
+   enthält Achsdaten und Startbefehl für die Simulation.
 3. **Modell nach ROS 2 exportieren**. Der Importer speichert ein ZIP mit
    Original-STEP, Modellbeschreibung und Netzen und startet die Simulation.
    Nach der Registrierung öffnet etwa `ros2 scara.step` das Modell erneut.

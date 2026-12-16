@@ -66,12 +66,12 @@ def build():
         "Datei <b>Staeubli_Scara.stp</b>. Aktiviere links unten den <b>Verständnis-Modus</b>.")
     add("Klicke <b>Sockel festlegen</b>. Wähle im Modell das Teil, das bei jeder Armbewegung "
         "stehen bleiben soll. Bei verdeckten Teilen kannst du die Hauptbaugruppe im Baum aufklappen. "
-        "Bestätige mit <b>Auswahl übernehmen</b>.")
+        "Bestätige mit <b>Fertig</b>.")
 
     add("2   Erstes Gelenk am Sockel anlegen", "section")
     add("Klicke <b>Gelenk hinzufügen</b>. Prüfe, dass der Assistent <b>Sockel</b> als Ausgangskörper "
         "anzeigt. Wähle den ersten Arm an der Verbindungsstelle zum Sockel und klicke "
-        "<b>Auswahl übernehmen</b>.")
+        "<b>Fertig</b>. Rechts öffnet sich <b>Gelenk bearbeiten</b>.")
     add("Suche die runde Lagerfläche, um deren Mitte sich der Arm drehen soll. Die türkise Linie "
         "zeigt die Achse. Bei mehreren Vorschlägen wähle über der Zeichnung die <b>Lagerstelle</b>, "
         "die zur Verbindung zwischen Sockel und Arm passt.")
@@ -101,7 +101,7 @@ def build():
     add("4   Zweites Gelenk am ersten Arm anlegen", "section")
     add("Klicke <b>Zur CAD-Nullstellung</b> und dann <b>Gelenk hinzufügen</b>. Prüfe im Assistenten, "
         "dass <b>Körper 1</b> der Ausgangskörper ist. Wähle den zweiten Arm an der Verbindung "
-        "zum ersten und klicke <b>Auswahl übernehmen</b>.")
+        "zum ersten und klicke <b>Fertig</b>.")
     add("Wähle die Lagerstelle, deren Markierung an dieser Verbindung liegt. Lies den neuen "
         "<b>Punkt auf der Achse</b> ab. Nutze <b>Alle CAD-Maße</b>, um auch kleine Werte für Y zu "
         "sehen. Übertrage den angezeigten Y-Wert einschließlich Nachkommastellen.")
@@ -121,7 +121,7 @@ def build():
         "note")
 
     add("6   Beide Bewegungen einzeln testen", "section")
-    add("Wähle rechts unter <b>Bewegter Körper</b> zuerst <b>Körper 1</b>, danach <b>Körper 2</b>. "
+    add("Klicke in der Grafik zuerst auf das Schild <b>Gelenk 1</b>, danach auf <b>Gelenk 2</b>. "
         "Sage jeweils voraus, was sich bewegt. Ziehe dann den Regler unter <b>Gelenkvorschau</b> "
         "ein Stück nach links und rechts. Klicke vor dem Wechsel auf <b>Zur CAD-Nullstellung</b>.")
     table(("Test", "Meine Vorhersage", "Beobachtung"), [

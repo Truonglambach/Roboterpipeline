@@ -10,9 +10,9 @@ die Maßlinien weiterhin für die CAD-Nullstellung.
 1. Aktiviere **Verständnis-Modus** links unter dem Baum. Bei einer schon
    eingerichteten Datei kannst du vorher **Einrichtung zurücksetzen …** wählen.
 2. Klappe im Baugruppenbaum die Hauptbaugruppe auf. Wähle **Sockel festlegen**,
-   markiere **SBAS00321A_1_2_3** und übernimm die Auswahl.
-3. Wähle **Gelenk hinzufügen** und **SBAS00322A_1_2_3**. Nach der Übernahme
-   markiert die türkise Linie die senkrechte Lagerstelle. In der Maßbox
+   markiere **SBAS00321A_1_2_3** und klicke **Fertig**.
+3. Wähle **Gelenk hinzufügen** und **SBAS00322A_1_2_3**. Mit **Fertig** öffnet
+   sich rechts **Gelenk bearbeiten**. Die türkise Linie markiert die senkrechte Lagerstelle. In der Maßbox
    siehst du die Lage des gewählten Punkts auf dieser Linie.
 4. Übertrage X, Y und Z in die drei Felder rechts. Wähle **Drehgelenk** und
    für diese Übung **Senkrecht nach oben (+Z)**. **Eingaben prüfen** gibt
@@ -41,11 +41,16 @@ Gelenk 1 und bei Gelenk 2 mitbewegen. Vergleiche dann deine Vorhersage mit der
 Vorschau. Öffne anschließend **Geometrie & Rechnung**, um die Begriffe
 Achspunkt, Achsrichtung und Versatz mit den sichtbaren Maßen zu verbinden.
 
-## Vollständige Lösung mit vier Achsen
+## Lehrmodell mit vier Achsen
 
 Das [Lösungspaket](Staeubli_TS20-Loesung.zip) enthält den STEP-Stand, die
-Bauteilzuordnungen und die vier Gelenke des TS20 für die ROS-2-Simulation.
+Bauteilzuordnungen und eine vereinfachte Gelenkkette für die ROS-2-Simulation.
+Das Paket modelliert den Hub am Werkzeug. Beim realen TS20 liegt der Hub an
+der Säule, kinematisch zwischen der ersten Drehung und der Ellbogendrehung.
+Für ein 1:1-Modell des TS20 sind die Kinematik, die Gelenknullstellungen und
+die Grenzen der konkreten Robotervariante aus Herstellerdaten zu übernehmen.
 Die Einstiegsübung und das Arbeitsblatt enden nach den ersten beiden Gelenken.
+[Kinematik des TS20, Universität Bahia](https://repositorio.ufba.br/bitstream/ri/39987/1/S%C3%A9rgio%20Silva.%20TCC%20-%20tese.pdf#page=68)
 
 | Gelenk | Art | X [mm] | Y [mm] | Z [mm] | Minimum | Maximum | Tempo |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |

@@ -6,11 +6,13 @@ STEP-Kernel und die grafische Oberfläche mit. CAD-Daten werden lokal verarbeite
 
 1. **STEP öffnen** und die Baugruppe auswählen.
 2. **Sockel festlegen** wählen, die Grundplatte im Modell anklicken und
-   **Auswahl übernehmen** drücken. Für eine ganze Unterbaugruppe lässt sich
-   **Unterbaugruppe wählen** einschalten. Mehrere einzelne Teile mit Strg-Klick
-   in der Grafik oder im Baugruppenbaum markieren. Unzugeordnete Teile bleiben fest.
+   im Hinweis über der Grafik auf **Fertig** klicken. Für eine ganze Unterbaugruppe lässt sich
+   **Unterbaugruppe wählen** einschalten. In der Grafik fügt jeder Klick ein
+   Bauteil zur Auswahl hinzu oder wählt es wieder ab. Im Baugruppenbaum ist
+   Mehrfachauswahl mit Strg-Klick möglich. Unzugeordnete Teile bleiben fest.
 3. **Gelenk hinzufügen** wählen, den nächsten bewegten Körper anklicken und
-   die Auswahl übernehmen. Der Assistent beginnt am Sockel und verwendet danach
+   mit **Fertig** bestätigen. Rechts öffnet sich das separate Fenster **Gelenk bearbeiten**.
+   Der Assistent beginnt am Sockel und verwendet danach
    den zuletzt verbundenen Körper. Über **Ausgangspunkt anklicken** lässt sich
    ein bereits verbundener Körper auswählen.
 4. Bei einem eindeutigen, koaxialen Zylinderpaar mit passenden Radien zeigt der
@@ -20,7 +22,8 @@ STEP-Kernel und die grafische Oberfläche mit. CAD-Daten werden lokal verarbeite
    bewegen sich mit. **Achsdaten bearbeiten** erlaubt die manuelle Eingabe.
    Bei Bedarf die Richtung umkehren.
 5. Mit dem Regler eine kleine Testbewegung prüfen. Dann Gelenkart, Grenzen
-   und Tempo eingeben und **Gelenk übernehmen** wählen. Die STEP-Stellung
+   und Tempo eingeben und unten **Gelenk übernehmen** wählen. Fehlende oder
+   ungültige Einträge werden markiert. Die STEP-Stellung
    entspricht null. Drehwerte liegen in Grad, Schubwerte in Millimetern.
    Die kurze Vorschau vor dem Speichern verwendet ±5° bzw. ±2 mm.
 6. Weitere Gelenke hinzufügen oder das **Modellpaket exportieren**. Das ZIP
@@ -76,6 +79,8 @@ wie **Gelenk 1**. Das Schild, der markierte Punkt und sichtbare hervorgehobene
 Zylinderflächen sind anklickbar. Das gewählte Gelenk ist orange, die anderen
 sind türkis. Bei manuell eingetragenen Achsen verweist das Schild auf den
 Achspunkt. Auch ein innen liegendes Gelenk bleibt über sein Schild erreichbar.
+Ein Klick auf das Schild oder ein Doppelklick auf ein zugeordnetes Bauteil im
+Baugruppenbaum öffnet **Gelenk bearbeiten**.
 
 Die Ansicht zeigt ab dem STEP-Import Maßlinien mit Pfeilen und
 Millimeterwerten. Zu den Gesamtmaßen kommen an der gewählten Lagerstelle
@@ -135,7 +140,8 @@ im Stand das volle Netz und beim Ziehen ein vereinfachtes Netz. Bei Auswahl
 mit fester Kamera bleiben die gezeichneten Flächen erhalten. Die App
 ändert ihre Farbe und aktualisiert die Maßlinien.
 
-- Kurzer Klick wählt ein Bauteil oder eine Achsfläche, Strg-Klick ergänzt die Auswahl.
+- Im Auswahlschritt fügt ein kurzer Klick ein Bauteil hinzu oder wählt es ab.
+  Beim Einrichten der Achse wählt ein Klick die passende Zylinderfläche.
 - Mit gedrückter linker Taste ziehen dreht die Ansicht. Mit gedrückter
   Umschalttaste und linker Taste ziehen verschiebt sie.
 - Zwei Finger auf dem Touchpad oder das Mausrad zoomen zum Mauszeiger.

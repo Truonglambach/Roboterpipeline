@@ -18,6 +18,7 @@ from view import Viewer, prepare_view
 
 
 KINDS = {"Drehgelenk": "revolute", "Schubgelenk": "prismatic", "Starr": "fixed"}
+SELECTION_PHASES = {"base", "parent", "child"}
 DIRECTIONS = {
     "Senkrecht nach oben (+Z)": (0, 0, 1), "Senkrecht nach unten (−Z)": (0, 0, -1),
     "Waagerecht +X": (1, 0, 0), "Waagerecht −X": (-1, 0, 0),
@@ -129,14 +130,12 @@ class Assistant:
         ttk.Checkbutton(bar, text="OpenGL", variable=self.opengl, command=self.toggle_opengl).pack(
             side="left", padx=(10, 0))
 
-        panes = ttk.Panedwindow(root, orient="horizontal")
-        panes.pack(fill="both", expand=True, padx=12)
-        assembly = ttk.Frame(panes, padding=(0, 0, 7, 0))
-        pane_view = ttk.Frame(panes)
-        controls = ttk.Frame(panes, padding=(10, 0, 0, 0))
-        panes.add(assembly, weight=2)
-        panes.add(pane_view, weight=5)
-        panes.add(controls, weight=2)
+        self.panes = ttk.Panedwindow(root, orient="horizontal")
+        self.panes.pack(fill="both", expand=True, padx=12)
+        assembly = ttk.Frame(self.panes, padding=(0, 0, 7, 0))
+        pane_view = ttk.Frame(self.panes)
+        self.panes.add(assembly, weight=2)
+        self.panes.add(pane_view, weight=5)
 
         guide_bar = ttk.Frame(pane_view)
         guide_bar.pack(fill="x", pady=(0, 6))
@@ -145,19 +144,38 @@ class Assistant:
         self.group_pick = tk.BooleanVar()
         ttk.Checkbutton(guide_bar, text="Unterbaugruppe wählen",
                         variable=self.group_pick).pack(side="left")
-        self.guide_text = tk.StringVar(value="STEP öffnen, dann den Sockel wählen.")
-        ttk.Label(pane_view, textvariable=self.guide_text, wraplength=465,
-                  padding=(0, 2, 0, 4)).pack(anchor="w")
-        guide_actions = ttk.Frame(pane_view)
-        guide_actions.pack(fill="x", pady=(0, 6))
-        self.guide_button = ttk.Button(guide_actions, text="Auswahl übernehmen",
-                                       command=self.confirm_guide)
-        self.guide_button.pack(side="left")
-        self.guide_cancel = ttk.Button(guide_actions, text="Abbrechen", command=self.cancel_guide)
-        self.guide_cancel.pack(side="left", padx=5)
+        guide_area = ttk.Frame(pane_view)
+        guide_area.pack(fill="x", pady=(0, 6))
+        self.guide_text = tk.StringVar()
+        self.guide_hint = ttk.Label(guide_area, textvariable=self.guide_text, wraplength=465)
+        self.guide_hint.pack(anchor="w")
+
+        self.selection_notice = tk.Frame(guide_area, background="#e8f2ff", padx=12, pady=10,
+                                         highlightbackground="#82a8d1", highlightthickness=1)
+        notice_text = tk.Frame(self.selection_notice, background="#e8f2ff")
+        style = ttk.Style(root)
+        style.configure("SelectionDone.TButton", font=("Segoe UI", 13, "bold"), padding=(20, 10))
+        style.map("Joint.TEntry", fieldbackground=[("invalid", "#ffe4da")],
+                  foreground=[("invalid", "#9d2715")])
+        style.map("Joint.TCombobox", fieldbackground=[("invalid", "#ffe4da")],
+                  foreground=[("invalid", "#9d2715")])
+        self.guide_button = ttk.Button(self.selection_notice, text="Fertig",
+                                       style="SelectionDone.TButton", command=self.confirm_guide)
+        self.guide_button.pack(side="right", padx=(12, 0))
+        notice_text.pack(side="left", fill="both", expand=True)
+        self.selection_title = tk.StringVar()
+        tk.Label(notice_text, textvariable=self.selection_title, font=("Segoe UI", 11, "bold"),
+                 background="#e8f2ff", foreground="#123754", anchor="w").pack(fill="x")
+        selection_text = tk.Label(notice_text, textvariable=self.guide_text, justify="left", wraplength=320,
+                                  background="#e8f2ff", foreground="#123754", anchor="w")
+        selection_text.pack(fill="x")
+        selection_text.bind("<Configure>", lambda event: selection_text.configure(
+            wraplength=event.width))
+        guide_actions = tk.Frame(notice_text, background="#e8f2ff")
+        guide_actions.pack(anchor="w", pady=(6, 0))
+        ttk.Button(guide_actions, text="Abbrechen", command=self.cancel_guide).pack(side="left")
         self.guide_reparent = ttk.Button(guide_actions, text="Ausgangspunkt anklicken",
                                          command=self.pick_parent)
-        self.guide_reparent.pack(side="left")
         self.measure_frame = ttk.Labelframe(pane_view, text="Maße aus der STEP-Datei", padding=6)
         measure_controls = ttk.Frame(self.measure_frame)
         measure_controls.pack(fill="x")
@@ -184,6 +202,7 @@ class Assistant:
         self.tree.pack(side="left", fill="both", expand=True)
         yscroll.pack(side="right", fill="y")
         self.tree.bind("<<TreeviewSelect>>", self.select_tree)
+        self.tree.bind("<Double-Button-1>", self.open_joint_from_tree)
         assignment = ttk.Labelframe(assembly, text="Bauteile manuell zuordnen", padding=5)
         ttk.Label(assignment, text="Name des neuen Körpers").pack(anchor="w")
         self.body_name = ttk.Entry(assignment)
@@ -204,20 +223,36 @@ class Assistant:
         self.reset_setup_button.pack(fill="x", pady=(6, 0))
 
         self.viewer = Viewer(pane_view, self.pick, self.pick_joint, self.opengl_error)
+        view_actions = ttk.Frame(pane_view)
+        view_actions.pack(side="bottom", fill="x", pady=(5, 0))
+        ttk.Button(view_actions, text="Zur CAD-Nullstellung", command=self.reset_preview).pack(side="left")
+        ttk.Button(view_actions, text="Ansicht einpassen (F)", command=self.viewer.fit).pack(
+            side="left", padx=5)
         self.viewer.pack(fill="both", expand=True)
-        ttk.Label(controls, text="Gelenk bearbeiten", font=("Segoe UI", 13, "bold")).pack(anchor="w")
+
+        self.joint_window = tk.Toplevel(root)
+        self.joint_window.withdraw()
+        self.joint_window.title("Gelenk bearbeiten")
+        self.joint_window.transient(root)
+        self.joint_window.protocol("WM_DELETE_WINDOW", self.close_joint_editor)
+        self.joint_window.bind("<Escape>", lambda _event: self.close_joint_editor())
+        controls = ttk.Frame(self.joint_window, padding=12)
+        controls.pack(fill="both", expand=True)
         self.joint_title = tk.StringVar(value="Kein Gelenk ausgewählt")
-        ttk.Label(controls, textvariable=self.joint_title).pack(anchor="w", pady=(6, 0))
+        ttk.Label(controls, textvariable=self.joint_title, font=("Segoe UI", 13, "bold")).pack(anchor="w")
+        self.joint_entries = {}
         self.parent = self.combo(controls, "Verbindet sich mit")
         self.child = self.combo(controls, "Bewegter Körper")
         self.child.bind("<<ComboboxSelected>>", self.load_joint)
         self.kind = self.combo(controls, "Verbindung")
+        for combo in (self.parent, self.child, self.kind):
+            combo.configure(style="Joint.TCombobox")
         self.kind["values"] = list(KINDS)
         self.kind.current(0)
         self.kind.bind("<<ComboboxSelected>>", self.update_units)
         self.axis_details = ttk.Labelframe(controls, text="Achsdaten", padding=5)
         self.pivot = self.fields(self.axis_details, "Punkt auf der Achse · X / Y / Z (mm)", ("", "", ""))
-        self.direction_picker = ttk.Combobox(self.axis_details, state="readonly",
+        self.direction_picker = ttk.Combobox(self.axis_details, state="readonly", style="Joint.TCombobox",
                                              values=(*DIRECTIONS, "Eigene Richtung …"))
         self.direction_picker.bind("<<ComboboxSelected>>", self.select_direction)
         self.direction_fields = ttk.Frame(self.axis_details)
@@ -236,17 +271,22 @@ class Assistant:
         self.units = tk.StringVar()
         self.limits = self.fields(controls, self.units, ("", "", ""))
         self.update_units()
-        self.save_joint_button = ttk.Button(controls, text="Gelenk übernehmen", command=self.save_joint)
-        self.save_joint_button.pack(fill="x", pady=6)
         self.learning_check = ttk.Button(controls, text="Eingaben prüfen", command=self.check_learning)
-        ttk.Label(controls, text="Gelenkvorschau").pack(anchor="w", pady=(11, 0))
+        self.preview_title = ttk.Label(controls, text="Gelenkvorschau")
+        self.preview_title.pack(anchor="w", pady=(11, 0))
         self.position_info = tk.StringVar(value="CAD-Nullstellung")
         ttk.Label(controls, textvariable=self.position_info).pack(anchor="w")
         self.preview = ttk.Scale(controls, from_=0, to=1, command=self.preview_joint)
         self.preview.pack(fill="x")
         self.preview.state(["disabled"])
         ttk.Button(controls, text="Zur CAD-Nullstellung", command=self.reset_preview).pack(fill="x")
-        ttk.Button(controls, text="Ansicht einpassen (F)", command=self.viewer.fit).pack(fill="x", pady=(6, 0))
+        self.joint_feedback = ttk.Label(controls, foreground="#9d2715", wraplength=310)
+        joint_actions = ttk.Frame(controls)
+        joint_actions.pack(fill="x", pady=(12, 0))
+        self.joint_close_button = ttk.Button(joint_actions, command=self.close_joint_editor)
+        self.joint_close_button.pack(side="left")
+        self.save_joint_button = ttk.Button(joint_actions, text="Gelenk übernehmen", command=self.save_joint)
+        self.save_joint_button.pack(side="right", padx=(8, 0))
         self.status = tk.StringVar(value="STEP-Datei öffnen. Bewegte Teile gruppieren und eine Zylinderfläche anklicken.")
         ttk.Label(root, textvariable=self.status, padding=(12, 10), wraplength=900).pack(anchor="w")
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -267,20 +307,24 @@ class Assistant:
         combo.pack(fill="x")
         return combo
 
-    @staticmethod
-    def fields(parent, label, initial):
+    def fields(self, parent, label, initial):
         kwargs = {"textvariable": label} if isinstance(label, tk.StringVar) else {"text": label}
         ttk.Label(parent, **kwargs).pack(anchor="w", pady=(7, 2))
         line = ttk.Frame(parent)
         line.pack(fill="x")
         variables = [tk.StringVar(value=value) for value in initial]
         for variable in variables:
-            ttk.Entry(line, textvariable=variable, width=8).pack(side="left", fill="x", expand=True)
+            entry = ttk.Entry(line, textvariable=variable, width=8, style="Joint.TEntry")
+            entry.pack(side="left", fill="x", expand=True)
+            self.joint_entries[str(variable)] = entry
+            variable.trace_add("write", lambda *_args, widget=entry: widget.state(["!invalid"]))
         return variables
 
     def update_units(self, _event=None):
         unit = "mm" if self.kind.get() == "Schubgelenk" else "°"
         self.units.set(f"Minimum / Maximum / Tempo ({unit}, {unit}/s)")
+        if _event is not None:
+            self.clear_joint_feedback()
         if _event is not None and self.guide_phase == "axis":
             self.learning_checked = False
             self.configure_draft_preview()
@@ -414,9 +458,11 @@ class Assistant:
     def selected_leaves(self):
         if self.cad is None:
             return set()
-        selected = self.tree.selection()
-        return {key for key in self.owners if any(key == item or key.startswith(item + ".")
-                                                  for item in selected)}
+        return self.leaves_under(self.tree.selection())
+
+    def leaves_under(self, nodes):
+        return {key for key in self.owners if any(key == node or key.startswith(node + ".")
+                                                  for node in nodes)}
 
     def toggle_opengl(self):
         self.viewer.set_opengl(self.opengl.get())
@@ -463,7 +509,7 @@ class Assistant:
         self.refresh_guide()
 
     def select_tree(self, _event=None):
-        if self.guide_phase in {"base", "parent", "child"}:
+        if self.guide_phase in SELECTION_PHASES:
             self.guide_parts = self.selected_leaves()
             self.refresh_guide()
             return
@@ -501,27 +547,39 @@ class Assistant:
             self.direction_picker.pack(fill="x", pady=(6, 0), **position)
             if self.direction_picker.get() != "Eigene Richtung …":
                 self.direction_fields.pack_forget()
-            self.learning_check.pack(fill="x", before=self.save_joint_button)
+            self.learning_check.pack(fill="x", before=self.preview_title)
         else:
             self.learning_check.pack_forget()
             self.direction_picker.pack_forget()
             self.direction_fields.pack(fill="x")
         for combo in (self.parent, self.child):
             combo.state(["disabled" if phase else "!disabled"])
-        self.guide_button.state(["!disabled" if self.guide_parts and phase in
-                                 {"base", "parent", "child"} else "disabled"])
-        self.guide_cancel.state(["!disabled" if phase else "disabled"])
-        self.guide_reparent.state(["!disabled" if phase == "child" else "disabled"])
-        if phase in {"base", "parent", "child"}:
+        self.guide_button.state(["!disabled" if self.guide_parts and phase in SELECTION_PHASES
+                                 else "disabled"])
+        self.joint_close_button.configure(text="Abbrechen" if phase == "axis" else "Schließen")
+        if phase in SELECTION_PHASES:
+            self.guide_hint.pack_forget()
+            self.selection_notice.pack(fill="x")
+            if phase == "child":
+                self.guide_reparent.pack(side="left", padx=(5, 0))
+            else:
+                self.guide_reparent.pack_forget()
             labels = {
-                "base": "Sockel im Modell anklicken oder im Baum auswählen.",
-                "parent": "Sockel oder bereits verbundenen Körper anklicken.",
-                "child": (f"Ab {self.bodies.get(self.guide_parent, 'Sockel')}: "
-                          "nächsten bewegten Körper anklicken."),
+                "base": ("Sockel festlegen", "Bitte wähle die festen Bauteile"),
+                "parent": ("Ausgangspunkt wählen", "Bitte wähle den Sockel oder einen verbundenen Körper"),
+                "child": (f"Gelenk ab {self.bodies.get(self.guide_parent, 'Sockel')} hinzufügen",
+                          "Bitte wähle die Bauteile des bewegten Körpers"),
             }
-            self.guide_text.set(f"{labels[phase]} {len(self.guide_parts)} Bauteile ausgewählt.")
+            title, instruction = labels[phase]
+            self.selection_title.set(title)
+            self.guide_text.set(f"{instruction} in der Grafik oder links im Baugruppenbaum. "
+                                "Bestätige mit „Fertig“.\n"
+                                f"Ausgewählt: {len(self.guide_parts)} · Klick in der Grafik wählt an oder ab.")
             self.viewer.active = self.guide_parts
-        elif phase == "axis":
+        else:
+            self.selection_notice.pack_forget()
+            self.guide_hint.pack(anchor="w")
+        if phase == "axis":
             if self.learning_mode.get():
                 self.guide_text.set("Lagerstelle ansehen, X/Y/Z ablesen und die Richtung wählen. "
                                     "Dreht oder schiebt sich das Teil? Danach Eingaben prüfen.")
@@ -529,10 +587,10 @@ class Assistant:
                 self.guide_text.set("Achspfeil prüfen oder passende Zylinderfläche anklicken. "
                                     "Grenzen eingeben und Gelenk übernehmen.")
             self.viewer.active = self.moving_parts(self.guide_child)
-        elif self.base_parts:
+        elif phase is None and self.base_parts:
             self.guide_text.set(f"{len(self.joints)} Verbindungen bestätigt. "
                                 "Weitere Gelenke über „Gelenk hinzufügen“.")
-        else:
+        elif phase is None:
             self.guide_text.set("STEP öffnen, dann den Sockel wählen." if self.cad is None
                                 else "Mit „Sockel festlegen“ beginnen.")
         self.viewer.request_draw()
@@ -615,7 +673,40 @@ class Assistant:
         if self.job is None and self.guide_phase is None and child in self.joints:
             self.set_combo(self.child, child)
             self.load_joint()
+            self.show_joint_editor()
             self.status.set(f"Gelenk {child[5:]} ausgewählt. Details unter „Geometrie & Rechnung“.")
+
+    def open_joint_from_tree(self, event):
+        body = self.owners.get(self.tree.identify_row(event.y))
+        if self.job is None and self.guide_phase is None and body and body != "base":
+            self.set_combo(self.child, body)
+            self.load_joint()
+            self.show_joint_editor()
+
+    def show_joint_editor(self):
+        if self.joint_window.state() == "withdrawn":
+            self.root.update_idletasks()
+            width = self.joint_window.winfo_reqwidth()
+            right = self.root.winfo_rootx() + self.root.winfo_width()
+            x = max(0, min(right + 8, self.root.winfo_screenwidth() - width - 18))
+            y = max(0, min(self.panes.winfo_rooty(),
+                           self.root.winfo_screenheight() - self.joint_window.winfo_reqheight() - 48))
+            # Keep the model visible when the editor cannot fit beside the main window.
+            self.panes.pack_configure(padx=(12, max(12, right - x + 12)))
+            self.joint_window.geometry(f"+{x}+{y}")
+        self.joint_window.deiconify()
+        self.joint_window.lift()
+
+    def hide_joint_editor(self):
+        self.joint_window.withdraw()
+        self.panes.pack_configure(padx=12)
+
+    def close_joint_editor(self):
+        if self.guide_phase == "axis":
+            self.cancel_guide()
+            self.status.set("Gelenkentwurf verworfen.")
+        else:
+            self.hide_joint_editor()
 
     def select_phase(self, phase):
         self.tree.selection_remove(*self.tree.selection())
@@ -647,12 +738,13 @@ class Assistant:
             self.select_phase("parent")
 
     def cancel_guide(self):
+        self.hide_joint_editor()
+        self.guide_phase = None
         if self.draft_owners is not None:
             self.bodies.pop(self.guide_child, None)
             self.draft_owners = None
             self.update_bodies()
             self.load_joint()
-        self.guide_phase = None
         self.clear_study_reference()
         self.guide_parts = set()
         self.guide_parent = self.guide_child = None
@@ -724,6 +816,7 @@ class Assistant:
             else:
                 self.status.set("Klicke zum Abmessen auf eine sichtbare Zylinderfläche.")
             self.refresh_guide()
+            self.show_joint_editor()
             return
         suggestion = suggest_axis(self.cad, sorted(parent_parts), sorted(selected))
         if suggestion is not None:
@@ -742,6 +835,7 @@ class Assistant:
             else:
                 self.status.set("Keine eindeutige Achse. Auf eine Zylinderfläche der Verbindung klicken.")
         self.refresh_guide()
+        self.show_joint_editor()
 
     def update_assignment(self, selected, target):
         if target != "base" and selected & self.base_parts:
@@ -786,6 +880,7 @@ class Assistant:
             self.next_body += 1
         self.child.current(list(self.bodies).index(identifier))
         self.load_joint()
+        self.show_joint_editor()
         self.body_name.delete(0, "end")
 
     def assign(self):
@@ -809,7 +904,52 @@ class Assistant:
     def numbers(fields):
         return tuple(float(field.get().replace(",", ".")) for field in fields)
 
+    def clear_joint_feedback(self):
+        for widget in (*self.joint_entries.values(), self.parent, self.child,
+                       self.kind, self.direction_picker):
+            widget.state(["!invalid"])
+        self.joint_feedback.pack_forget()
+
+    def show_joint_feedback(self, message, widgets=()):
+        self.joint_feedback.configure(text=message)
+        self.joint_feedback.pack(fill="x", pady=(8, 0), before=self.save_joint_button.master)
+        for widget in widgets:
+            widget.state(["invalid"])
+        if widgets:
+            widgets[0].focus_set()
+        self.status.set(message)
+
+    def joint_numbers(self):
+        values = []
+        missing = []
+        for fields, label in ((self.pivot, "Achspunkt"), (self.axis, "Achsrichtung"),
+                              (self.limits, "Minimum, Maximum und Tempo")):
+            numbers = []
+            invalid = []
+            for field in fields:
+                try:
+                    number, = self.numbers((field,))
+                except ValueError:
+                    number = math.nan
+                numbers.append(number)
+                if not math.isfinite(number):
+                    invalid.append(self.joint_entries[str(field)])
+            if invalid:
+                if fields is self.pivot or fields is self.axis:
+                    self.axis_details.pack(fill="x", pady=5, before=self.flip_button)
+                if fields is self.axis and not self.direction_fields.winfo_manager():
+                    invalid = [self.direction_picker]
+                missing.append((label, invalid))
+            values.append(tuple(numbers))
+        if missing:
+            labels = " · ".join(label for label, _ in missing)
+            self.show_joint_feedback(f"Bitte ergänze gültige Werte für: {labels}.",
+                                     [widget for _, widgets in missing for widget in widgets])
+            return None
+        return values
+
     def clear_fields(self):
+        self.clear_joint_feedback()
         self.selected_axis = None
         self.learning_checked = False
         self.options = []
@@ -854,14 +994,13 @@ class Assistant:
         if key is None:
             self.status.set("Für die Flächenauswahl zuerst zur CAD-Nullstellung zurückkehren.")
             return
-        if self.guide_phase in {"base", "child", "parent"}:
+        if self.guide_phase in SELECTION_PHASES:
             selected = self.cad.occurrences[key]["parent"] if self.group_pick.get() else key
-            selected = selected or key
-            if additive:
-                self.tree.selection_toggle(selected)
-            else:
-                self.tree.selection_set(selected)
-            self.tree.see(selected)
+            parts = self.leaves_under((selected or key,))
+            current = self.selected_leaves()
+            updated = current - parts if parts <= current else current | parts
+            self.tree.selection_set(*sorted(updated))
+            self.tree.see(key)
             self.select_tree()
             return
         if self.guide_phase == "axis":
@@ -919,6 +1058,7 @@ class Assistant:
             self.update_geometry_views()
 
     def select_direction(self, _event=None):
+        self.direction_picker.state(["!invalid"])
         direction = DIRECTIONS.get(self.direction_picker.get())
         self.put(self.axis, direction or ("", "", ""))
         if direction is None:
@@ -964,6 +1104,7 @@ class Assistant:
                         if result else "Kein CAD-Referenzpaar. Begründe die Achse im Arbeitsblatt "
                         "und prüfe die Bewegung mit der Vorschau.")
         self.learning_checked = True
+        self.clear_joint_feedback()
         self.configure_draft_preview()
         self.update_geometry_views()
         self.status.set(feedback)
@@ -995,23 +1136,52 @@ class Assistant:
     def save_joint(self):
         if self.job is not None or self.guide_phase not in {None, "axis"}:
             return
-        if self.learning_mode.get() and (self.guide_phase != "axis" or not self.learning_checked):
-            self.status.set("Im Verständnis-Modus ein Gelenk geführt anlegen und die Eingaben prüfen.")
+        self.clear_joint_feedback()
+        kind = KINDS.get(self.kind.get())
+        if kind is None:
+            self.show_joint_feedback("Bitte wähle eine Gelenkart.", [self.kind])
             return
         try:
             parent, child = self.choose(self.parent), self.choose(self.child)
             if self.guide_phase == "axis":
                 parent, child = self.guide_parent, self.guide_child
             if not self.cad or parent == child or child == "base":
-                raise ValueError("Zwei verschiedene Körper wählen. Die Basis bleibt fest.")
-            kind = KINDS[self.kind.get()]
+                self.show_joint_feedback("Bitte wähle zwei verschiedene Körper. Die Basis bleibt fest.",
+                                         [self.parent, self.child])
+                return
+            if kind != "fixed":
+                values = self.joint_numbers()
+                if values is None:
+                    return
+                pivot, direction, (lower, upper, speed) = values
+                try:
+                    axis = normalize(direction)
+                except ValueError as error:
+                    self.axis_details.pack(fill="x", pady=5, before=self.flip_button)
+                    self.show_joint_feedback(str(error), [self.joint_entries[str(v)] for v in self.axis])
+                    return
+                invalid = []
+                if lower > 0 or lower >= upper:
+                    invalid.append(self.joint_entries[str(self.limits[0])])
+                if upper < 0 or lower >= upper:
+                    invalid.append(self.joint_entries[str(self.limits[1])])
+                if speed <= 0:
+                    invalid.append(self.joint_entries[str(self.limits[2])])
+                if invalid:
+                    self.show_joint_feedback(
+                        "Minimum und Maximum müssen die CAD-Nullstellung einschließen. "
+                        "Das Minimum muss kleiner als das Maximum sein, das Tempo positiv.", invalid)
+                    return
+            if self.learning_mode.get() and (self.guide_phase != "axis" or not self.learning_checked):
+                self.show_joint_feedback("Bitte klicke zuerst auf „Eingaben prüfen“."
+                                         if self.guide_phase == "axis" else
+                                         "Bitte lege das Gelenk im Verständnis-Modus geführt an.")
+                return
             if kind == "fixed":
                 joint = Joint(parent, child, kind, (0, 0, 0), (0, 0, 1))
             else:
-                pivot = self.numbers(self.pivot)
-                axis = normalize(self.numbers(self.axis))
                 factor = math.pi/180 if kind == "revolute" else 1
-                limits = tuple(n*factor for n in self.numbers(self.limits))
+                limits = tuple(n*factor for n in (lower, upper, speed))
                 source = "Benutzereingabe"
                 old = self.joints.get(child)
                 if old and old.parent == parent and math.dist(pivot, old.pivot_mm) < 1e-4:
@@ -1047,8 +1217,9 @@ class Assistant:
             self.status.set(f"Gelenk {child[5:]} übernommen. Gelbe Teile bewegen sich mit.")
             self.persist()
             self.refresh_guide()
+            self.hide_joint_editor()
         except (ValueError, KeyError) as error:
-            self.status.set(f"Gelenk prüfen: {error}")
+            self.show_joint_feedback(f"Gelenk prüfen: {error}")
 
     def preview_joint(self, value):
         if self.guide_phase == "axis":
