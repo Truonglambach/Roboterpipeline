@@ -222,7 +222,8 @@ class Assistant:
                                              command=self.reset_setup)
         self.reset_setup_button.pack(fill="x", pady=(6, 0))
 
-        self.viewer = Viewer(pane_view, self.pick, self.pick_joint, self.opengl_error)
+        self.viewer = Viewer(pane_view, self.pick, self.pick_joint, self.opengl_error,
+                             on_joint_drag=self.drag_joint, on_joint_drag_end=self.kinematics.end_drag)
         view_actions = ttk.Frame(pane_view)
         view_actions.pack(side="bottom", fill="x", pady=(5, 0))
         ttk.Button(view_actions, text="Zur CAD-Nullstellung", command=self.reset_preview).pack(side="left")
@@ -415,6 +416,7 @@ class Assistant:
     def show_model(self, cad, filename, prepared=None):
         self.cancel_guide()
         self.kinematics.target = None
+        self.kinematics.focus_joint = None
         self.cad = cad
         self.step_filename = filename
         self.bodies = {"base": "Sockel"}
@@ -497,6 +499,7 @@ class Assistant:
         self.next_body = 1
         self.saved_warning = ""
         self.kinematics.target = None
+        self.kinematics.focus_joint = None
         self.viewer.joints = self.joints
         self.group_pick.set(False)
         self.body_name.delete(0, "end")
@@ -675,6 +678,19 @@ class Assistant:
             self.load_joint()
             self.show_joint_editor()
             self.status.set(f"Gelenk {child[5:]} ausgewählt. Details unter „Geometrie & Rechnung“.")
+
+    def drag_joint(self, child, delta, first_move):
+        joint = self.joints.get(child)
+        if self.job is not None or self.guide_phase is not None or joint is None or joint.kind == "fixed":
+            return
+        if first_move:
+            self.kinematics.show_drag(child)
+        value = self.viewer.values.get(child, 0) + delta
+        self.viewer.values[child] = max(joint.lower, min(joint.upper, value))
+        self.viewer.selected_joint = child
+        self.viewer.active = self.moving_parts(child)
+        self.viewer.request_interactive()
+        self.kinematics.request()
 
     def open_joint_from_tree(self, event):
         body = self.owners.get(self.tree.identify_row(event.y))

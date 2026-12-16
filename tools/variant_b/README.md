@@ -103,6 +103,16 @@ Gelenk zeigt sie die Lage des Kindkörpers im Elternrahmen als 4×4-Matrix.
 Die Positionsspalte verwendet Millimeter. Beim Bewegen des Vorschau-Reglers
 werden die Werte in der vorhandenen Ansicht aktualisiert.
 
+Ziehe am Schild eines bestätigten Gelenks, um die Bewegung direkt im Modell
+zu testen. Drehgelenke ziehst du nach links oder rechts, Schubgelenke entlang
+ihrer sichtbaren Achse. Blickst du genau auf die Schubachse, ziehe nach oben
+oder unten. Die Vorschau hält die eingetragenen Gelenkgrenzen ein.
+**Kinematik live** öffnet sich beim Ziehen und zeigt die 4×4-Matrizen des
+gezogenen Gelenks und seiner nachgelagerten Körper relativ zum Sockel.
+Beim Loslassen schließt es sich. Öffnest du **Kinematik live** über die
+Schaltfläche oben, bleibt das Fenster offen.
+**Zur CAD-Nullstellung** setzt alle Vorschaubewegungen zurück.
+
 Die Jacobi-Matrix darunter beschreibt, wie die Geschwindigkeiten der
 beweglichen Gelenke in der gewählten Kette zur Geschwindigkeit am Ursprung
 des Endkörpers beitragen. Wähle den Endkörper oben im Fenster. Die Zeilen

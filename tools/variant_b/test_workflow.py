@@ -18,7 +18,7 @@ from app import Assistant
 from cad import Face, read_step
 from geometry import AxisView, base_floor, dimensions, joint_marks
 from guide import axis_options, check_study_axis, explain_axis, load_chain, save_chain, suggest_axis
-from kinematics import transforms_and_jacobian
+from kinematics import transforms_and_jacobian, world_transforms
 from model import Joint, export_bundle, pose_point, validate
 from view import DEFAULT_ANGLE, IDLE_DETAIL_MS, Viewer
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
@@ -250,10 +250,59 @@ class Workflow(unittest.TestCase):
             click_part(second, lambda: app.guide_parts == {second})
             app.guide_button.invoke()
             click_part(second, lambda: app.selected_axis is not None, cylinder=True)
+            app.kind.set("Schubgelenk")
             app.put(app.limits, (-35, 35, 12))
             app.save_joint()
             self.assertEqual(app.joints["body_2"].parent, "body_1")
             self.assertEqual(app.moving_parts("body_1"), {first, second})
+            root.update()
+
+            def start_drag(child, dx, dy=0):
+                app.viewer.draw()
+                item = next(item for item, key in app.viewer.joint_pick_data.items()
+                            if key == child and app.viewer.type(item) == "text")
+                x, y = map(round, app.viewer.coords(item))
+                app.viewer.event_generate("<ButtonPress-1>", x=x, y=y)
+                app.viewer.event_generate("<B1-Motion>", x=x+dx, y=y+dy)
+                root.update()
+                return x+dx, y+dy
+
+            def end_drag(point):
+                app.viewer.event_generate("<ButtonRelease-1>", x=point[0], y=point[1])
+                root.update()
+
+            def live_display():
+                tick = tk.BooleanVar(master=root)
+                root.after(32, tick.set, True)
+                root.wait_variable(tick)
+                return app.kinematics.display.get("1.0", "end")
+
+            camera_angle = app.viewer.angle
+            point = start_drag("body_1", 40)
+            self.assertEqual(app.viewer.angle, camera_angle)
+            self.assertAlmostEqual(app.viewer.values["body_1"], .5)
+            self.assertEqual(app.viewer.active, {first, second})
+            self.assertIsNotNone(app.kinematics.window)
+            display = live_display()
+            self.assertIn("Bewegtes Gelenk · Gelenk 1", display)
+            self.assertIn("Sockel → Gelenk 2", display)
+            self.assertIn("+28.65°", display)
+            end_drag(point)
+            self.assertIsNone(app.kinematics.window)
+            app.kinematics.show()
+            manual = app.kinematics.window
+            point = start_drag("body_1", -200)
+            end_drag(point)
+            self.assertIs(app.kinematics.window, manual)
+            self.assertEqual(app.viewer.values["body_1"], app.joints["body_1"].lower)
+            self.assertNotEqual(display, live_display())
+            end_drag(start_drag("body_2", 0, -30))
+            self.assertGreater(app.viewer.values["body_2"], 0)
+            self.assertEqual(app.viewer.values["body_1"], app.joints["body_1"].lower)
+            self.assertIn("Bewegtes Gelenk · Gelenk 2", live_display())
+            app.kinematics.close()
+            app.reset_preview()
+            self.assertEqual(app.viewer.values, {})
             app.show_model(cad, "Umbenannt.stp")
             self.assertEqual(set(app.joints), {"body_1", "body_2"})
             self.assertEqual(app.owners[second], "body_2")
@@ -509,6 +558,9 @@ class Workflow(unittest.TestCase):
         product = matrices["body_1"] @ matrices["body_2"] @ matrices["body_3"] @ matrices[target]
         point = joints[target].pivot_mm
         self.assertLess(math.dist(product[:3, 3], pose_point(target, joints, values, point)), 1e-9)
+        world = world_transforms(joints, matrices, "body_2")
+        self.assertEqual(tuple(world), ("body_2", "body_3", "body_4"))
+        self.assertLess(math.dist(world[target][:3, 3], pose_point(target, joints, values, point)), 1e-9)
         self.assertEqual(tuple(jacobian), ("body_1", "body_2", "body_3"))
         self.assertEqual(jacobian["body_1"][3:], (0, 0, 1))
         self.assertEqual(jacobian["body_3"][3:], (0, 0, 0))

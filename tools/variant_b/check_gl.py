@@ -79,6 +79,19 @@ def main():
         assert gl.poses["1.1.1"] == stationary
         assert math.isclose(gl.poses["1.1.2"][0][0], math.cos(math.radians(20)))
         app.reset_preview()
+        screenshot("GPU-Gelenkschild")
+        label = next(item for item, child in viewer.joint_pick_data.items()
+                     if child == "body_1" and viewer.type(item) == "text")
+        x, y = map(round, viewer.coords(label))
+        gl.surface.event_generate("<ButtonPress-1>", x=x, y=y)
+        gl.surface.event_generate("<B1-Motion>", x=x+24, y=y)
+        screenshot("GPU-Gelenkziehen")
+        assert math.isclose(viewer.values["body_1"], .3)
+        assert math.isclose(gl.poses["1.1.2"][0][0], math.cos(.3))
+        assert app.kinematics.focus_joint == "body_1"
+        gl.surface.event_generate("<ButtonRelease-1>", x=x+24, y=y)
+        assert app.kinematics.window is None
+        app.reset_preview()
         app.start_joint()
         app.tree.selection_set("1.1.3")
         app.select_tree()

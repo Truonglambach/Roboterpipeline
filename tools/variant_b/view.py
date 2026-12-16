@@ -121,7 +121,8 @@ def prepare_view(model):
 
 
 class Viewer(tk.Canvas):
-    def __init__(self, parent, on_pick, on_joint_pick=None, on_gl_error=None):
+    def __init__(self, parent, on_pick, on_joint_pick=None, on_gl_error=None,
+                 on_joint_drag=None, on_joint_drag_end=None):
         super().__init__(parent, background="#13202c", highlightthickness=0, takefocus=True)
         self.tk.call("proc", "::variant_b_draw_mesh", ("canvas", "triangles"), DRAW_MESH)
         self.tk.call("proc", "::variant_b_retint_mesh", ("canvas", "changes"), RETINT_MESH)
@@ -143,12 +144,15 @@ class Viewer(tk.Canvas):
         self.offset = (0, 0)
         self.press = None
         self.dragged = False
+        self.drag_joint = None
         self.pending = None
         self.detail_timer = None
         self.interacting = False
         self.pick_data = {}
         self.on_pick = on_pick
         self.on_joint_pick = on_joint_pick
+        self.on_joint_drag = on_joint_drag
+        self.on_joint_drag_end = on_joint_drag_end
         self.marks = ()
         self.selected_joint = None
         self.dimensions = ()
@@ -181,6 +185,7 @@ class Viewer(tk.Canvas):
         self.bind("<Escape>", self.leave_dimension)
 
     def load(self, model, prepared=None):
+        self.press = self.drag_joint = None
         self.delete("all")
         self.pick_data = {}
         self.joint_pick_data = {}
@@ -295,6 +300,13 @@ class Viewer(tk.Canvas):
         pan = event.num == 2 or bool(event.state & 0x0001)
         self.press = (event.x, event.y, pan)
         self.dragged = False
+        self.drag_joint = None
+        if event.num == 1 and not pan and self.on_joint_drag is not None:
+            for item in reversed(self.find_overlapping(event.x, event.y, event.x, event.y)):
+                child = self.joint_pick_data.get(item)
+                if child in self.joints:
+                    self.drag_joint = child
+                    break
 
     def move_pointer(self, event):
         if self.press is None:
@@ -303,8 +315,15 @@ class Viewer(tk.Canvas):
         dx, dy = event.x - x, event.y - y
         if not self.dragged and dx*dx + dy*dy < DRAG_THRESHOLD**2:
             return
+        first_move = not self.dragged
         self.dragged = True
         self.press = (event.x, event.y, pan)
+        if self.drag_joint is not None:
+            joint = self.joints.get(self.drag_joint)
+            if joint is not None and (dx or dy):
+                delta = self.joint_drag_delta(joint, dx, dy)
+                self.on_joint_drag(joint.child, delta, first_move)
+            return
         if pan:
             self.pan_by(dx, dy)
         else:
@@ -318,9 +337,27 @@ class Viewer(tk.Canvas):
         if self.press is None:
             return
         self.move_pointer(event)
-        self.press = None
+        if self.dragged and self.drag_joint is not None and self.on_joint_drag_end is not None:
+            self.on_joint_drag_end()
+        self.press = self.drag_joint = None
         if not self.dragged and event.num == 1:
             self.pick(event)
+
+    def joint_drag_delta(self, joint, dx, dy):
+        if joint.kind == "revolute":
+            return dx * .0125
+        origin = pose_point(joint.parent, self.joints, self.values, (0, 0, 0))
+        end = pose_point(joint.parent, self.joints, self.values, joint.axis)
+        x, y, z = (b-a for a, b in zip(origin, end))
+        yaw, pitch = self.angle
+        cy, sy = math.cos(yaw), math.sin(yaw)
+        u = x*cy - y*sy
+        v = (x*sy + y*cy)*math.sin(pitch) - z*math.cos(pitch)
+        length = u*u + v*v
+        scale = self.base_scale(self.winfo_width(), self.winfo_height()) * self.zoom
+        if length < .06:
+            return -dy / scale
+        return (dx*u + dy*v) / (scale*length)
 
     def wheel(self, event):
         # The Windows wheel event can carry a fraction of a 120-unit detent.
@@ -456,10 +493,12 @@ class Viewer(tk.Canvas):
         dimension_labels = self.draw_dimensions(camera, width, height)
         if self.focused_dimension is None:
             self.draw_joint_marks(camera, moving, width, height, dimension_labels)
+        drag_hint = ("Gelenkschild ziehen: Drehung waagerecht · Schub entlang der sichtbaren Achse\n"
+                     if self.marks and self.on_joint_drag is not None else "")
         self.create_text(13, 12, anchor="nw", width=max(50, width-26), fill="#bbcbd8",
                          text=("Maß im Fokus · erneut anklicken oder Esc für die vorherige Ansicht"
                                if self.focused_dimension else
-                               "Ziehen: drehen · Umschalt-Ziehen: verschieben\n"
+                               drag_hint + "Ansicht ziehen: drehen · Umschalt-Ziehen: verschieben\n"
                                "Maß anklicken: hervorheben und heranzoomen · F: einpassen"))
         if moving or (self.gl is None and (self.reduced or fast)):
             notes = []
