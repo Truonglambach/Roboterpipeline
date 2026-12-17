@@ -142,6 +142,18 @@ def stl(cad, occurrences, pivot):
     return output.getvalue()
 
 
+def bearing_pairs(joints, virtual_bodies):
+    pairs = []
+    for joint in joints.values():
+        if joint.kind == "fixed" or joint.child in virtual_bodies:
+            continue
+        parent = joint.parent
+        while parent in virtual_bodies:
+            parent = joints[parent].parent
+        pairs.append((parent, joint.child))
+    return pairs
+
+
 def export_bundle(path, cad, bodies, owners, joints, collision_exceptions=(), *, virtual_bodies=()):
     from OCP.BRepTools import BRepTools
     from OCP.TopTools import TopTools_FormatVersion
@@ -160,15 +172,7 @@ def export_bundle(path, cad, bodies, owners, joints, collision_exceptions=(), *,
                          "und STEP erneut exportieren.")
     robot, semantic, pivot = descriptions(bodies, joints, virtual_bodies)
     pairs = sorted(set(tuple(pair) for pair in collision_exceptions))
-    allowed = set()
-    for joint in joints.values():
-        if joint.kind == "fixed" or joint.child in virtual_bodies:
-            continue
-        parent = joint.parent
-        while parent in virtual_bodies:
-            parent = joints[parent].parent
-        allowed.add((parent, joint.child))
-    if not set(pairs) <= allowed:
+    if not set(pairs) <= set(bearing_pairs(joints, virtual_bodies)):
         raise ValueError("Für Kollisionen dürfen nur bestätigte Lagerpaare ausgenommen werden.")
     for parent, child in pairs:
         ET.SubElement(semantic, "disable_collisions", link1=parent, link2=child, reason="User")

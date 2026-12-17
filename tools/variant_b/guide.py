@@ -173,7 +173,7 @@ def validate_chain(cad, bodies, owners, joints, base_parts):
     validate(bodies, owners, leaves(cad), checked)
 
 
-def save_chain(directory, cad, bodies, owners, joints, base_parts, last):
+def save_chain(directory, cad, bodies, owners, joints, base_parts, last, *, virtual_bodies=()):
     validate_chain(cad, bodies, owners, joints, base_parts)
     directory.mkdir(parents=True, exist_ok=True)
     destination = directory / f"{cad.sha256}.json"
@@ -187,6 +187,8 @@ def save_chain(directory, cad, bodies, owners, joints, base_parts, last):
         "base_parts": sorted(base_parts),
         "last": last,
     }
+    if virtual_bodies:
+        data["virtual_bodies"] = sorted(virtual_bodies)
     with tempfile.TemporaryDirectory(dir=directory) as directory:
         draft = Path(directory) / destination.name
         draft.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False), encoding="utf-8")
@@ -212,8 +214,11 @@ def load_chain(directory, cad):
         joints[joint.child] = joint
     base_parts = set(data["base_parts"])
     validate_chain(cad, bodies, owners, joints, base_parts)
+    virtual_bodies = set(data.get("virtual_bodies", []))
+    if not virtual_bodies <= set(joints):
+        raise ValueError("Ein virtueller Körper braucht ein gespeichertes Gelenk.")
     last = data["last"] if data["last"] in {"base", *joints} else "base"
-    return bodies, owners, joints, base_parts, last
+    return bodies, owners, joints, base_parts, last, virtual_bodies
 
 
 def clear_chain(directory, cad):

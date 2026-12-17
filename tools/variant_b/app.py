@@ -12,7 +12,7 @@ from geometry import (AxisView, GeometryInspector, cad_measurements, diameter_di
 from guide import (axis_options, axis_values, check_study_axis, clear_chain, load_chain,
                    project_directory, save_chain, same_axis, suggest_axis, validate_chain)
 from kinematics import KinematicsWindow
-from model import Joint, export_bundle, leaves, normalize, validate
+from model import Joint, bearing_pairs, export_bundle, leaves, normalize, validate
 from ros_export import command_stem, start as start_ros_export, stop as stop_ros_export, suggested_name
 from view import Viewer, prepare_view
 
@@ -87,6 +87,7 @@ class Assistant:
         self.ros_collision_exceptions = {}
         self.bodies = {"base": "Basis / Umgebung"}
         self.owners, self.joints = {}, {}
+        self.virtual_bodies = set()
         self.selected_axis = None
         self.learning_mode = tk.BooleanVar(value=False)
         self.learning_checked = False
@@ -245,6 +246,10 @@ class Assistant:
         self.parent = self.combo(controls, "Verbindet sich mit")
         self.child = self.combo(controls, "Bewegter Körper")
         self.child.bind("<<ComboboxSelected>>", self.load_joint)
+        self.virtual_body = tk.BooleanVar(value=False)
+        self.virtual_body_checkbox = ttk.Checkbutton(
+            controls, text="Körper virtualisieren", variable=self.virtual_body, state="disabled")
+        self.virtual_body_checkbox.pack(anchor="w", pady=(5, 0))
         self.kind = self.combo(controls, "Verbindung")
         for combo in (self.parent, self.child, self.kind):
             combo.configure(style="Joint.TCombobox")
@@ -349,7 +354,7 @@ class Assistant:
             if body == "base" and key not in self.base_parts:
                 text = "Umgebung"
             self.tree.set(key, "owner", text)
-        self.viewer.owners = owners
+        self.viewer.owners = self.geometry_owners(owners)
         self.viewer.request_draw()
         self.update_geometry_views()
 
@@ -422,6 +427,7 @@ class Assistant:
         self.bodies = {"base": "Sockel"}
         self.owners = dict.fromkeys(sorted(leaves(cad)), "base")
         self.joints = {}
+        self.virtual_bodies.clear()
         self.base_parts = set()
         self.last_body = "base"
         self.saved_warning = ""
@@ -431,7 +437,8 @@ class Assistant:
             chain = None
             self.saved_warning = f" Gespeicherte Kette konnte nicht geladen werden: {error}"
         if chain is not None:
-            self.bodies, self.owners, self.joints, self.base_parts, self.last_body = chain
+            (self.bodies, self.owners, self.joints, self.base_parts, self.last_body,
+             self.virtual_bodies) = chain
         self.next_body = 1
         while f"body_{self.next_body}" in self.bodies:
             self.next_body += 1
@@ -448,9 +455,8 @@ class Assistant:
         self.viewer.load(cad, prepared)
         self.toggle_opengl()
         self.viewer.active = set(self.base_parts)
-        if self.last_body in self.joints:
-            self.set_combo(self.child, self.last_body)
-            self.load_joint()
+        self.set_combo(self.child, self.last_body)
+        self.load_joint()
         warning = f" {sum(map(len, cad.unmeshed.values()))} Flächen ohne Netz." if cad.unmeshed else ""
         saved = f" {len(self.joints)} gespeicherte Verbindungen geladen." if chain else ""
         self.status.set(f"{filename} · {len(self.owners)} Bauteilvorkommen."
@@ -494,6 +500,7 @@ class Assistant:
         self.bodies = {"base": "Sockel"}
         self.owners = dict.fromkeys(self.owners, "base")
         self.joints = {}
+        self.virtual_bodies.clear()
         self.base_parts.clear()
         self.last_body = "base"
         self.next_body = 1
@@ -523,6 +530,20 @@ class Assistant:
     def set_combo(self, combo, body):
         combo.current(list(self.bodies).index(body))
 
+    def geometry_owners(self, owners):
+        if not self.virtual_bodies:
+            return owners
+        followers = {}
+        for joint in self.joints.values():
+            followers.setdefault(joint.parent, []).append(joint.child)
+        targets = {}
+        for body in self.virtual_bodies:
+            target = body
+            while target in self.virtual_bodies and len(followers.get(target, ())) == 1:
+                target, = followers[target]
+            targets[body] = body if target in self.virtual_bodies else target
+        return {key: targets.get(body, body) for key, body in owners.items()}
+
     def moving_parts(self, body):
         if body is None or body == "base":
             return set(self.base_parts)
@@ -530,12 +551,12 @@ class Assistant:
         for _ in self.joints:
             moved.update(key for key, joint in self.joints.items() if joint.parent in moved)
         owners = self.draft_owners if self.draft_owners is not None else self.owners
-        return {key for key, owner in owners.items() if owner in moved}
+        return {key for key, owner in self.geometry_owners(owners).items() if owner in moved}
 
     def persist(self):
         try:
             save_chain(self.chain_directory, self.cad, self.bodies, self.owners,
-                       self.joints, self.base_parts, self.last_body)
+                       self.joints, self.base_parts, self.last_body, virtual_bodies=self.virtual_bodies)
         except (OSError, ValueError) as error:
             self.status.set(f"Die Änderung ist aktiv. Speichern fehlgeschlagen: {error}")
 
@@ -641,9 +662,10 @@ class Assistant:
         self.annotation_job = None
         axis = self.current_axis()
         marked = self.cad is not None and self.guide_phase is None
-        mark_key = (id(self.cad), tuple(self.joints.items()), tuple(self.owners.items())) if marked else None
+        owners = self.viewer.owners
+        mark_key = (id(self.cad), tuple(self.joints.items()), tuple(owners.items())) if marked else None
         if mark_key != self.mark_key:
-            self.viewer.marks = joint_marks(self.cad, self.joints, self.owners) if marked else ()
+            self.viewer.marks = joint_marks(self.cad, self.joints, owners) if marked else ()
             self.mark_key = mark_key
         self.viewer.selected_joint = axis.child if axis else None
         diameter = None
@@ -863,6 +885,7 @@ class Assistant:
         if empty:
             self.joints = {key: joint for key, joint in self.joints.items()
                            if key not in empty and joint.parent not in empty}
+            self.virtual_bodies.intersection_update(self.joints)
             for key in empty:
                 del self.bodies[key]
         self.owners = updated
@@ -1132,6 +1155,8 @@ class Assistant:
         except ValueError:
             return
         joint = self.joints.get(child)
+        self.virtual_body.set(child in self.virtual_bodies)
+        self.virtual_body_checkbox.state(["disabled" if child == "base" else "!disabled"])
         self.joint_title.set("Kein Gelenk ausgewählt" if child == "base" else f"Gelenk {child[5:]}")
         self.clear_fields()
         self.preview.state(["disabled"])
@@ -1188,12 +1213,18 @@ class Assistant:
                         "Minimum und Maximum müssen die CAD-Nullstellung einschließen. "
                         "Das Minimum muss kleiner als das Maximum sein, das Tempo positiv.", invalid)
                     return
-            if self.learning_mode.get() and (self.guide_phase != "axis" or not self.learning_checked):
+            virtual_only = (self.guide_phase is None and child in self.joints
+                            and self.virtual_body.get() != (child in self.virtual_bodies)
+                            and not self.joint_has_unsaved_changes(include_virtual=False))
+            if (self.learning_mode.get() and not virtual_only
+                    and (self.guide_phase != "axis" or not self.learning_checked)):
                 self.show_joint_feedback("Bitte klicke zuerst auf „Eingaben prüfen“."
                                          if self.guide_phase == "axis" else
                                          "Bitte lege das Gelenk im Verständnis-Modus geführt an.")
                 return
-            if kind == "fixed":
+            if virtual_only:
+                joint = self.joints[child]
+            elif kind == "fixed":
                 joint = Joint(parent, child, kind, (0, 0, 0), (0, 0, 1))
             else:
                 factor = math.pi/180 if kind == "revolute" else 1
@@ -1225,12 +1256,20 @@ class Assistant:
                 while f"body_{self.next_body}" in self.bodies:
                     self.next_body += 1
             self.joints[child] = joint
+            if self.virtual_body.get():
+                self.virtual_bodies.add(child)
+            else:
+                self.virtual_bodies.discard(child)
             self.viewer.joints = self.joints
             self.last_body = child
             self.update_bodies()
             self.set_combo(self.child, child)
             self.load_joint()
-            self.status.set(f"Gelenk {child[5:]} übernommen. Gelbe Teile bewegen sich mit.")
+            if child in self.virtual_bodies:
+                self.status.set(f"{self.bodies[child]} ist virtuell. Seine Geometrie folgt "
+                                "dem nächsten Körper mit CAD-Geometrie in der Gelenkkette.")
+            else:
+                self.status.set(f"Gelenk {child[5:]} übernommen. Gelbe Teile bewegen sich mit.")
             self.persist()
             self.refresh_guide()
             self.hide_joint_editor()
@@ -1263,11 +1302,13 @@ class Assistant:
         self.viewer.request_draw()
         self.kinematics.request()
 
-    def joint_has_unsaved_changes(self):
+    def joint_has_unsaved_changes(self, *, include_virtual=True):
         try:
             current = self.joints.get(self.choose(self.child))
             if current is None:
                 return False
+            if include_virtual and self.virtual_body.get() != (current.child in self.virtual_bodies):
+                return True
             if (self.choose(self.parent) != current.parent or KINDS[self.kind.get()] != current.kind):
                 return True
             if current.kind == "fixed":
@@ -1283,8 +1324,7 @@ class Assistant:
             return True
 
     def select_collision_exceptions(self, saved):
-        candidates = [(joint.parent, joint.child) for joint in self.joints.values()
-                      if joint.kind != "fixed"]
+        candidates = bearing_pairs(self.joints, self.virtual_bodies)
         if not candidates:
             return ()
         dialog = tk.Toplevel(self.root)
@@ -1329,6 +1369,16 @@ class Assistant:
 
         self.start(lambda: stop_ros_export(identifier), stopped)
 
+    def export_owners(self):
+        owners = self.geometry_owners(self.owners)
+        unresolved = self.virtual_bodies.intersection(owners.values())
+        if unresolved:
+            names = ", ".join(self.bodies[body] for body in sorted(unresolved))
+            raise ValueError(f"{names}: Jeder virtuelle Körper braucht für seine CAD-Teile "
+                             "genau einen nachfolgenden Körper pro Gelenkschritt.")
+        validate(self.bodies, owners, leaves(self.cad), self.joints, self.virtual_bodies)
+        return owners
+
     def export_ros(self):
         if self.job is not None:
             return
@@ -1347,7 +1397,7 @@ class Assistant:
                 return
             self.load_joint()
         try:
-            validate(self.bodies, self.owners, leaves(self.cad), self.joints)
+            owners = self.export_owners()
         except ValueError as error:
             self.status.set(str(error))
             return
@@ -1370,11 +1420,12 @@ class Assistant:
                                                filetypes=[("Robotermodell", "*.zip")], parent=self.root)
         if not filename:
             return
-        bodies, owners, joints = dict(self.bodies), dict(self.owners), dict(self.joints)
+        bodies, joints = dict(self.bodies), dict(self.joints)
+        owners, virtual_bodies = dict(owners), set(self.virtual_bodies)
         self.status.set("Exportiere Modell und starte ROS 2 …")
 
         def export_and_start():
-            export_bundle(filename, cad, bodies, owners, joints, exceptions)
+            export_bundle(filename, cad, bodies, owners, joints, exceptions, virtual_bodies=virtual_bodies)
             return start_ros_export(Path(filename).resolve(), label, previous == label)
 
         def ready(result):
@@ -1400,16 +1451,18 @@ class Assistant:
             self.status.set("Die aktuelle Auswahl zuerst übernehmen oder abbrechen.")
             return
         try:
-            validate(self.bodies, self.owners, leaves(self.cad), self.joints)
+            owners = self.export_owners()
         except ValueError as error:
             self.status.set(str(error))
             return
         filename = filedialog.asksaveasfilename(defaultextension=".zip", initialfile="robotermodell.zip",
                                                filetypes=[("Robotermodell", "*.zip")])
         if filename:
-            cad, bodies, owners, joints = self.cad, dict(self.bodies), dict(self.owners), dict(self.joints)
+            cad, bodies, joints = self.cad, dict(self.bodies), dict(self.joints)
+            owners, virtual_bodies = dict(owners), set(self.virtual_bodies)
             self.status.set("Exportiere Modellpaket …")
-            self.start(lambda: export_bundle(filename, cad, bodies, owners, joints),
+            self.start(lambda: export_bundle(filename, cad, bodies, owners, joints,
+                                             virtual_bodies=virtual_bodies),
                        lambda _: self.status.set(f"Modellpaket gespeichert: {filename}"))
 
 

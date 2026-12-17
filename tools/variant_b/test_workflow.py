@@ -64,6 +64,74 @@ def overlaps_measure(view, x, y):
 
 
 class Workflow(unittest.TestCase):
+    def test_virtual_body_survives_reload_and_exports_without_geometry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            source = path / "Modell.stp"
+            fixture(source)
+            cad = read_step(source)
+            base, hub_part, tool_part = (key for key, row in cad.occurrences.items()
+                                         if row["definition"] is not None)
+            root = tk.Tk()
+            app = Assistant(root, path / "profiles")
+            self.addCleanup(app.close)
+            app.show_model(cad, source.name)
+            self.assertTrue(app.virtual_body_checkbox.instate(["disabled"]))
+
+            app.start_base()
+            app.tree.selection_set(base)
+            app.select_tree()
+            app.guide_button.invoke()
+            app.start_joint()
+            app.tree.selection_set(hub_part)
+            app.select_tree()
+            app.guide_button.invoke()
+            app.kind.set("Schubgelenk")
+            app.put(app.pivot, (0, 0, 0))
+            app.put(app.axis, (0, 0, 1))
+            app.put(app.limits, (-25, 25, 5))
+            app.virtual_body_checkbox.invoke()
+            app.save_joint_button.invoke()
+            self.assertEqual(app.virtual_bodies, {"body_1"})
+            with self.assertRaisesRegex(ValueError, "nachfolgenden Körper"):
+                app.export_owners()
+
+            app.start_joint()
+            app.tree.selection_set(tool_part)
+            app.select_tree()
+            app.guide_button.invoke()
+            self.assertFalse(app.virtual_body.get())
+            app.put(app.pivot, (0, 0, 0))
+            app.put(app.axis, (0, 0, 1))
+            app.put(app.limits, (-90, 90, 5))
+            app.save_joint_button.invoke()
+            self.assertEqual(app.moving_parts("body_2"), {hub_part, tool_part})
+            app.show_model(cad, source.name)
+            app.pick_joint("body_1")
+            self.assertTrue(app.virtual_body.get())
+            self.assertEqual(app.viewer.owners[hub_part], "body_2")
+
+            bundle = path / "virtuell.zip"
+            with (patch("app.filedialog.asksaveasfilename", return_value=str(bundle)),
+                  patch.object(app, "start", side_effect=lambda work, done: done(work()))):
+                app.export()
+            with ZipFile(bundle) as archive:
+                manifest = json.loads(archive.read("model.json"))
+                self.assertEqual(manifest["virtual_bodies"], ["body_1"])
+                self.assertEqual(manifest["owners"][hub_part], "body_2")
+                self.assertNotIn("meshes/body_1.stl", archive.namelist())
+                robot = ET.fromstring(archive.read("robot.urdf"))
+                self.assertEqual(len(robot.find("link[@name='body_1']")), 0)
+                self.assertEqual(robot.find("joint[@name='joint_body_1']").get("type"), "prismatic")
+
+            app.learning_mode.set(True)
+            app.virtual_body_checkbox.invoke()
+            self.assertTrue(app.joint_has_unsaved_changes())
+            app.save_joint_button.invoke()
+            self.assertEqual(app.export_owners()[hub_part], "body_1")
+            app.show_model(cad, source.name)
+            self.assertFalse(app.virtual_body.get())
+
     def test_click_preview_export(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "Baugruppe für Test.stp"
